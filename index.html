@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TITAN · Live vehicle trajectories from thermal drone video</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Live time-space trajectories</h1>
+    <p>Thermal drone video → YOLOv9t vehicle detection → BoT-SORT tracking → time-space diagram, all in your browser. Nothing is uploaded.</p>
+  </div>
+  <div id="status" class="status">Loading the detector…</div>
+</header>
+
+<section class="sources">
+  <label class="btn primary">Upload video<input id="file" type="file" accept="video/*" hidden></label>
+  <form id="urlForm" class="url">
+    <input id="url" type="url" placeholder="Stream or video URL (.mp4 or .m3u8, must allow CORS)">
+    <button class="btn" type="submit">Open URL</button>
+  </form>
+  <button id="camera" class="btn">Camera / capture card</button>
+  <button id="screen" class="btn" title="Share a window or tab that is playing a live feed">Share a screen or window</button>
+  <label class="model">Detector <select id="model">
+    <option value="640x512">Accurate · 640×512</option>
+    <option value="480x384" selected>Balanced · 480×384</option>
+    <option value="320x256">Fast · 320×256</option>
+  </select></label>
+</section>
+
+<main>
+  <div class="panel video-panel">
+    <div class="panel-head">
+      <h2>Video · detections and tracks</h2>
+      <div class="controls">
+        <button id="play" class="btn small" disabled>Play</button>
+        <label>Speed <select id="rate"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select></label>
+        <label>Mode <select id="mode">
+          <option value="live" selected>Live (keeps pace with playback)</option>
+          <option value="step">Every frame (accurate, slower)</option>
+        </select></label>
+      </div>
+    </div>
+    <div id="drop" class="stage">
+      <video id="video" playsinline muted crossorigin="anonymous"></video>
+      <canvas id="overlay"></canvas>
+      <div id="hint" class="hint">Drop a thermal traffic video here, or pick a source above.</div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div id="alerts" class="alerts"></div>
+  </div>
+
+  <div class="panel plot-panel">
+    <div class="panel-head">
+      <h2>Time-space diagram · live</h2>
+      <div class="controls">
+        <label>Window <select id="span"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">2 min</option><option value="0">all</option></select></label>
+        <label>Road axis <select id="axis"><option value="auto" selected>auto</option><option value="horizontal">horizontal</option><option value="vertical">vertical</option></select></label>
+        <label>Scale <input id="mpp" type="number" min="0" step="0.1" placeholder="auto" title="cm per pixel; empty = median car is 4.5 m"> cm/px</label>
+        <button id="csv" class="btn small">Download CSV</button>
+      </div>
+    </div>
+    <canvas id="plot"></canvas>
+    <div class="legend"><span>0</span><div class="bar"></div><span>120 km/h</span>
+      <span class="key"><i class="sw view"></i>road in view</span><span class="key"><i class="sw out"></i>not in view</span></div>
+  </div>
+</main>
+
+<details class="about">
+  <summary>How it works</summary>
+  <ol>
+    <li><b>Detect.</b> YOLOv9t fine-tuned on thermal drone frames (mAP@50 0.970, 2 M parameters), exported to ONNX and run with ONNX Runtime Web (WebGPU when available, else WebAssembly). Frames are converted to grey and contrast-enhanced with CLAHE (clip 3.0, 8×8 tiles), as in training.</li>
+    <li><b>Track.</b> BoT-SORT with the thermal settings used in the project: two-stage association (score ≥ 0.1, then 0.05–0.1), Kalman filter on box centre and size, 2 s memory for lost vehicles, no appearance model.</li>
+    <li><b>Remove the drone’s motion.</b> Background patches away from vehicles are matched between frames; their median shift is the camera motion, and it is subtracted from every vehicle position (and used to predict tracks, as BoT-SORT’s motion compensation does).</li>
+    <li><b>Road coordinates.</b> The road axis is the main direction of vehicle movement; distance uses a 4.5 m median car length unless you set the scale. Boxes cut by the frame edge are not used for positions.</li>
+    <li><b>Time-space diagram.</b> One line per vehicle, coloured by speed; white is the stretch of road the camera saw at each moment. A flat red line among steep blue ones is a stopped vehicle that traffic is passing: the first sign of an incident.</li>
+  </ol>
+  <p>Part of TITAN (CGN 6933 AI for Mobility, University of South Florida).</p>
+</details>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
